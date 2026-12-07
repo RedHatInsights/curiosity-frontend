@@ -7,7 +7,11 @@ metadata:
     build.appstudio.redhat.com/target_branch: '{{target_branch}}'
     pipelinesascode.tekton.dev/cancel-in-progress: "false"
     pipelinesascode.tekton.dev/max-keep-runs: "3"
-    pipelinesascode.tekton.dev/on-cel-expression: event == "push" && ( target_branch == "main" || target_branch == "stable" )
+    # Build only on main. Sync Stable with Main pushes the same commit to stable
+    # seconds later. A second snapshot makes the integration service skip the
+    # release of the first one, so the short SHA never reaches redhat-services-prod
+    # and stage has nothing new to deploy.
+    pipelinesascode.tekton.dev/on-cel-expression: event == "push" && target_branch == "main"
   creationTimestamp:
   labels:
     appstudio.openshift.io/application: curiosity-frontend
