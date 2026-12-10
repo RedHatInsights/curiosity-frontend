@@ -68,6 +68,21 @@ export interface SubscriptionsData {
 
 /*
  * ============================================
+ * Billing Account API Types
+ * ============================================
+ */
+
+export interface BillingAccountId {
+  billing_account_id: string;
+  billing_provider: string;
+}
+
+export interface BillingAccountsData {
+  ids: BillingAccountId[];
+}
+
+/*
+ * ============================================
  * Tally/Graph API Types
  * ============================================
  */
