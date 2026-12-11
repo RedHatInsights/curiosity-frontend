@@ -7,8 +7,9 @@ The suite uses real Stage authentication and can either mock the RHSM APIs or ca
 ## What the suite covers
 
 - RHEL navigation and page-object usage
-- RHSM inventory, tally, capacity, and subscription route mocking
+- RHSM inventory, tally, capacity, billing account, and subscription route mocking
 - Chart rendering, axes, tooltips, empty states, errors, loading, and visual snapshots
+- Toolbar filters and filter reset across the Subscriptions product destinations
 - A small set of live Stage integration checks
 
 The mocked tests control RHSM responses, but the browser, application assets, authentication, and any unmocked requests still use Stage.
@@ -22,13 +23,15 @@ playwright/
 │   ├── basic-navigation.spec.ts    # Basic RHEL page checks
 │   ├── rhel-usage.spec.ts          # Controlled RHSM feature tests
 │   ├── rhel-usage-live.spec.ts     # Live Stage integration checks
-│   └── rhel-usage-visual.spec.ts   # Chart visual regression
+│   ├── rhel-usage-visual.spec.ts   # Chart visual regression
+│   └── toolbar-filter-reset.spec.ts # Filter reset across product destinations
 ├── pages/
+│   ├── product-page.ts             # Shared product view object and destination list
 │   └── rhel-page.ts                # RHEL page object and shared locators
 ├── helpers/
 │   ├── chart-utils.ts              # Chart and tooltip helpers
 │   ├── rhsm-mocks.ts               # RHSM route mocking helpers
-│   ├── test-fixtures.ts            # chartUtils, mocker, and rhelPage fixtures
+│   ├── test-fixtures.ts            # chartUtils, mocker, productPage, and rhelPage fixtures
 │   └── types.ts                    # RHSM response types
 ├── fixtures/
 │   ├── instances.json
@@ -177,7 +180,31 @@ await mocker.mockInstances(productId, options?);
 await mocker.mockTally(productId, metricId?, options?);
 await mocker.mockCapacity(productId, options?);
 await mocker.mockSubscriptions(productId, options?);
+await mocker.mockBillingAccounts(productId, ids);
+await mocker.failUnmockedInstances(productId);
 ```
+
+`mockInstances` accepts a `query` option that restricts the mock to requests carrying those query
+parameters. A `null` value requires the parameter to be absent, so an unfiltered response and a
+filtered response can be registered side by side:
+
+```typescript
+await mocker.failUnmockedInstances(RHEL_PRODUCT);
+await mocker.mockInstances(RHEL_PRODUCT, { data: allRows, query: { sla: null } });
+await mocker.mockInstances(RHEL_PRODUCT, { data: premiumRows, query: { sla: 'Premium' } });
+```
+
+A mock registered with `query` answers only that combination, so a request carrying any other
+combination reaches the real environment and fills the table with live rows. `failUnmockedInstances`
+closes that gap: register it **before** the `mockInstances` calls, and anything they do not answer
+fails with a `MOCK_MISSING` response that names the URL in the test output. It is scoped to the
+instances endpoint on purpose — `opt-in`, `version`, and the guests endpoint are left to pass
+through.
+
+`mockBillingAccounts` answers both the instances and the subscriptions billing-account endpoints
+with the same identifiers. Products that load billing accounts on page load, such as ROSA, ELS
+On-Demand, Advanced Cluster Security, and OpenShift AI, do not render their view until that
+response arrives.
 
 Common scenario helpers:
 
@@ -235,6 +262,27 @@ test('shows a mocked instance', async ({ rhelPage, mocker }) => {
 ```
 
 `RHELPage` owns navigation and RHEL-specific locators. `ChartUtils` is scoped to the RHEL chart fixture and provides chart waits, axis access, tooltip access, and visual-stability helpers.
+
+For a case that runs across several products, use the `productPage` factory fixture with a
+destination from `pages/product-page.ts`. `ProductPage` owns the route, the toolbar filters, and
+the instances table that every product view shares:
+
+```typescript
+test('clears the SLA filter', async ({ mocker, productPage }) => {
+  const view = productPage('RhelSAP');
+
+  await mocker.mockInstances(view.productId, { data: allRows, query: { sla: null } });
+  await view.goto();
+  await view.navigateToInstances();
+  await view.selectFilterValue('sla', 'Premium');
+  await view.resetFilters();
+});
+```
+
+The destination keys match the `iqe-curiosity-plugin` destination names, so a migrated plugin test
+keeps its product list readable. `selectFilterValue` works whether the view shows its filter fields
+side by side or behind the category select, so a spec does not depend on the SLA/Usage/Type feature
+flags.
 
 Prefer page-object methods, accessible roles, and existing `data-test` attributes. The chart helpers currently inspect application-specific SVG structure, so chart markup changes may require helper updates.
 

@@ -10,7 +10,14 @@
  */
 
 import { type Page, type Route } from '@playwright/test';
-import type { CapacityData, InstancesData, SubscriptionsData, TallyGraphData, TallyGraphDataTemplate } from './types';
+import type {
+  BillingAccountId,
+  CapacityData,
+  InstancesData,
+  SubscriptionsData,
+  TallyGraphData,
+  TallyGraphDataTemplate
+} from './types';
 
 // Import fixtures (will create these next)
 import instancesFixture from '../fixtures/instances.json';
@@ -21,6 +28,11 @@ type RouteMatcher = Parameters<Page['route']>[0];
 type RouteHandler = Parameters<Page['route']>[1];
 
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const BILLING_ACCOUNTS_PATHS = [
+  '/api/rhsm-subscriptions/v1/instances/billing_account_ids',
+  '/api/rhsm-subscriptions/v1/subscriptions/billing_account_ids'
+];
 
 const generateRecentDailyDates = (days: number): string[] => {
   const today = new Date();
@@ -103,6 +115,14 @@ export interface MockOptions<TData extends object = object> {
   waitForRelease?: Promise<void>;
 }
 
+export interface InstancesMockOptions extends MockOptions<InstancesData> {
+  /**
+   * Query parameters the request must carry. A `null` value requires the parameter to be absent,
+   * which keeps an unfiltered mock from answering a filtered request and the other way around.
+   */
+  query?: Record<string, string | null>;
+}
+
 export interface TallyMockOptions extends MockOptions<TallyGraphData | TallyGraphDataTemplate> {
   category?: 'physical' | 'virtual' | 'hypervisor' | 'cloud';
   granularity?: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
@@ -124,16 +144,73 @@ export class RhsmMocker {
    * await mocker.mockInstances('RHEL for x86');
    * await mocker.mockInstances('RHEL for x86', { data: customData });
    * await mocker.mockInstances('RHEL for x86', { statusCode: 500 });
+   * await mocker.mockInstances('RHEL for x86', { data: premiumData, query: { sla: 'Premium' } });
    */
-  async mockInstances(productId: string, options: MockOptions<InstancesData> = {}) {
-    const { statusCode = 200, delay = 0, data = instancesFixture, waitForRelease } = options;
+  async mockInstances(productId: string, options: InstancesMockOptions = {}) {
+    const { statusCode = 200, delay = 0, data = instancesFixture, query, waitForRelease } = options;
 
+    const path = this.instancesPath(productId);
+
+    await this.registerRoute(
+      url => url.pathname === path && this.matchesQuery(url, query),
+      async (route: Route) => {
+        await this.fulfill(route, statusCode, data, delay, waitForRelease);
+      }
+    );
+  }
+
+  /**
+   * Answer instances requests this product has no mock for, instead of letting them reach the API.
+   *
+   * A `mockInstances` call that passes `query` only answers that one combination of parameters, so
+   * a request carrying any other combination would otherwise fall through to the real environment
+   * and the view would render live rows. Register this first: the last route registered is the
+   * first consulted, so this one is only reached once every other mock has declined.
+   *
+   * The response names the unmatched URL, and the handler also reports it to the test output,
+   * because the view turns the failure into an error card that does not say which request it was.
+   *
+   * @example
+   * await mocker.failUnmockedInstances('rhacs');
+   * await mocker.mockInstances('rhacs', { data: unfiltered, query: { sla: null } });
+   */
+  async failUnmockedInstances(productId: string) {
     const path = this.instancesPath(productId);
 
     await this.registerRoute(
       url => url.pathname === path,
       async (route: Route) => {
-        await this.fulfill(route, statusCode, data, delay, waitForRelease);
+        const url = route.request().url();
+        console.warn(`No instances mock matched ${url}`);
+
+        await this.fulfill(route, 599, {
+          errors: [
+            {
+              status: '599',
+              code: 'MOCK_MISSING',
+              title: 'No instances mock matched this request',
+              detail: url
+            }
+          ]
+        });
+      }
+    );
+  }
+
+  /**
+   * Mock the billing account identifiers the billing provider and account filters are built from.
+   *
+   * Both the instances and the subscriptions endpoint answer with the same identifiers, so the
+   * view does not report accounts that have usage without a subscription.
+   *
+   * @example
+   * await mocker.mockBillingAccounts('rhacs', [{ billing_account_id: '1', billing_provider: 'aws' }]);
+   */
+  async mockBillingAccounts(productId: string, ids: BillingAccountId[]) {
+    await this.registerRoute(
+      url => BILLING_ACCOUNTS_PATHS.includes(url.pathname) && url.searchParams.get('product_tag') === productId,
+      async (route: Route) => {
+        await this.fulfill(route, 200, { ids });
       }
     );
   }
@@ -455,6 +532,14 @@ export class RhsmMocker {
 
   private encodeProduct(productId: string): string {
     return encodeURIComponent(productId);
+  }
+
+  private matchesQuery(url: URL, query?: Record<string, string | null>): boolean {
+    if (!query) {
+      return true;
+    }
+
+    return Object.entries(query).every(([name, value]) => url.searchParams.get(name) === value);
   }
 
   private instancesPath(productId: string): string {

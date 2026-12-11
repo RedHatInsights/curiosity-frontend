@@ -55,6 +55,10 @@ The first suite is risk-based. It covers RHEL behavior that Jest does not prove,
 
 These ten cases are the implementation cap for SWATCH-5215.
 
+Implemented outside the cap: **toolbar-TC006**, migrated from the `iqe-curiosity-plugin` test
+`test_verify_data_integrity_filter_reset` rather than scoped to the epic. See
+`specs/toolbar-filter-reset.spec.ts`.
+
 | ID | Behavior |
 | --- | --- |
 | chart-labels-TC002 | RHEL legend labels and x-axis follow the selected granularity |
@@ -1601,7 +1605,8 @@ These notes do not get a second case.
 
 # Not in the first suite
 
-The epic implements ten cases. Every other case stays in this catalog.
+The epic implements ten cases, and toolbar-TC006 is implemented outside that cap. Every other case
+stays in this catalog.
 
 * rbac-TC001. Account data setup, with no UI assertion of its own.
 * rbac-TC002. Multi-user RBAC.
@@ -1613,7 +1618,6 @@ The epic implements ten cases. Every other case stays in this catalog.
 * toolbar-TC003. Product-matrix duplicate of toolbar-TC002.
 * toolbar-TC004. Later feature work. Mocked billing providers and accounts.
 * toolbar-TC005. Later feature work. Mocked ROSA billing account filter.
-* toolbar-TC006. Later feature work. Mocked rows before and after clear.
 * toolbar-TC007. Later feature work. Display name search against mocked instances.
 * toolbar-TC008. Later feature work. History dropdown on OpenShift On-Demand.
 * rhel-graph-TC001. Later feature work. Mocked tally and capacity across granularities.
