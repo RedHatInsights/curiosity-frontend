@@ -244,6 +244,36 @@ export class ProductPage {
   }
 
   /**
+   * Reveal a toolbar filter and return its toggle, selecting its category first when needed.
+   *
+   * @param filterId - Toolbar filter to reveal.
+   */
+  async revealFilter(filterId: ToolbarFilterId): Promise<Locator> {
+    const toggle = this.filterToggle(filterId);
+    const categorySelect = this.selectToggle(SELECT_CATEGORY_TEST_ID);
+
+    /*
+     * A view renders the filter fields side by side, or behind the category select. Wait for either
+     * layout, so the branch below reads a rendered toolbar instead of racing it.
+     */
+    await expect(toggle.or(categorySelect).first()).toBeVisible();
+
+    if (!(await toggle.isVisible())) {
+      const { categoryTitle } = FILTER_FIELDS[filterId];
+
+      if (!categoryTitle) {
+        throw new Error(`The "${filterId}" filter field is not displayed, and no toolbar category reveals it.`);
+      }
+
+      const categoryOptions = await this.openSelect(categorySelect);
+      await chooseOption(categoryOptions, categoryTitle);
+    }
+
+    await expect(toggle).toBeVisible();
+    return toggle;
+  }
+
+  /**
    * Apply a toolbar filter value.
    *
    * @param filterId - Toolbar filter to change.
@@ -287,26 +317,7 @@ export class ProductPage {
    * @param filterId - Toolbar filter to open.
    */
   private async openFilter(filterId: ToolbarFilterId): Promise<Locator> {
-    const toggle = this.filterToggle(filterId);
-    const categorySelect = this.selectToggle(SELECT_CATEGORY_TEST_ID);
-
-    /*
-     * A view renders the filter fields side by side, or behind the category select. Wait for either
-     * layout, so the branch below reads a rendered toolbar instead of racing it.
-     */
-    await expect(toggle.or(categorySelect).first()).toBeVisible();
-
-    if (!(await toggle.isVisible())) {
-      const { categoryTitle } = FILTER_FIELDS[filterId];
-
-      if (!categoryTitle) {
-        throw new Error(`The "${filterId}" filter field is not displayed, and no toolbar category reveals it.`);
-      }
-
-      const categoryOptions = await this.openSelect(categorySelect);
-      await chooseOption(categoryOptions, categoryTitle);
-    }
-
+    const toggle = await this.revealFilter(filterId);
     return this.openSelect(toggle);
   }
 
