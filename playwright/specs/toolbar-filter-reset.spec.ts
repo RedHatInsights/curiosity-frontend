@@ -3,8 +3,8 @@
  *
  * Migrated from the `iqe-curiosity-plugin` test `test_verify_data_integrity_filter_reset`. The
  * plugin test reads a shared live account, so it tolerates rows that appear between the two
- * unfiltered reads. Here the instances responses are controlled, the unfiltered response and the
- * response after the reset are the same, and the comparison is exact.
+ * reads. Here the Premium and Standard responses are controlled, the Premium response before and
+ * after the reset is the same, and the comparison is exact.
  */
 
 import { disableCookiePrompt } from '@redhat-cloud-services/playwright-test-auth';
@@ -30,8 +30,8 @@ const BILLING_DESTINATIONS: DestinationName[] = [
   'RedHatOpenShiftAI'
 ];
 
-const SLA_LABEL = 'Premium';
-const SLA_PLACEHOLDER = 'Filter by SLA';
+const DEFAULT_SLA_LABEL = 'Premium';
+const FILTERED_SLA_LABEL = 'Standard';
 const AWS_PROVIDER = 'aws';
 const AWS_PROVIDER_LABEL = 'Amazon Web Services';
 const BILLING_PROVIDER_PLACEHOLDER = 'Filter by purchased through';
@@ -88,34 +88,40 @@ test.describe('Toolbar filter reset', () => {
   SLA_DESTINATIONS.forEach(name => {
     const destination = DESTINATIONS[name];
 
-    test(`restores the ${name} instances table after the SLA filter is cleared`, async ({ mocker, productPage }) => {
+    test(`restores the ${name} instances table after the SLA filter is reset to Premium`, async ({
+      mocker,
+      productPage
+    }) => {
       const view = productPage(name);
-      const unfiltered = [0, 1, 2].map(index => buildInstance(destination, index));
-      const premium = [unfiltered[0]];
+      const premium = [0, 1, 2].map(index => buildInstance(destination, index));
+      const standard = [premium[0]];
 
       await mockProductView(mocker, destination);
       await mocker.mockInstances(destination.productId, {
-        data: buildInstancesResponse(destination, unfiltered),
-        query: { sla: null }
+        data: buildInstancesResponse(destination, premium),
+        query: { sla: DEFAULT_SLA_LABEL }
       });
       await mocker.mockInstances(destination.productId, {
-        data: buildInstancesResponse(destination, premium),
-        query: { sla: SLA_LABEL }
+        data: buildInstancesResponse(destination, standard),
+        query: { sla: FILTERED_SLA_LABEL }
       });
 
       await view.goto();
       await view.navigateToInstances();
-      await view.expectInstanceRowCount(unfiltered.length);
+      // Only the permanent `sla=Premium` default returns this row count.
+      await view.expectInstanceRowCount(premium.length);
+      const slaToggle = await view.revealFilter('sla');
+      await expect(slaToggle).toHaveText(DEFAULT_SLA_LABEL);
       const beforeFiltering = await view.readInstanceRows();
 
-      // Only the mock registered for `sla=Premium` returns this row count.
-      await view.selectFilterValue('sla', SLA_LABEL);
-      await expect(view.filterToggle('sla')).toHaveText(SLA_LABEL);
-      await view.expectInstanceRowCount(premium.length);
+      // Only the mock registered for `sla=Standard` returns this row count.
+      await view.selectFilterValue('sla', FILTERED_SLA_LABEL);
+      await expect(view.filterToggle('sla')).toHaveText(FILTERED_SLA_LABEL);
+      await view.expectInstanceRowCount(standard.length);
 
       await view.resetFilters();
-      await expect(view.filterToggle('sla')).toHaveText(SLA_PLACEHOLDER);
-      await view.expectInstanceRowCount(unfiltered.length);
+      await expect(view.filterToggle('sla')).toHaveText(DEFAULT_SLA_LABEL);
+      await view.expectInstanceRowCount(premium.length);
       await expect.poll(() => view.readInstanceRows()).toEqual(beforeFiltering);
     });
   });
