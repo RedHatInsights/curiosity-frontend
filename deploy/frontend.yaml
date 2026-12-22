@@ -93,6 +93,18 @@ objects:
                   title: Ansible
                   href: /subscriptions/usage/ansible
           position: 200
+        - segmentId: business
+          bundleId: insights
+          position: 1300
+          navItems:
+            - id: business
+              title: Business
+              expandable: true
+              routes:
+                - id: subscriptions
+                  title: Subscriptions
+                  href: /subscriptions/usage/rhel
+                  product: Red Hat Insights
       module:
         # this should match chrome/fed-modules.json in cloud-services-config
         manifestLocation: /apps/subscriptions/fed-mods.json

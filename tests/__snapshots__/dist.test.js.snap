@@ -122,6 +122,26 @@ exports[`Frontend operator should have a consistent set of bundleSegments: segme
     "position": 200,
     "segmentId": "subscriptions-usage",
   },
+  {
+    "bundleId": "insights",
+    "navItems": [
+      {
+        "expandable": true,
+        "id": "business",
+        "routes": [
+          {
+            "href": "/subscriptions/usage/rhel",
+            "id": "subscriptions",
+            "product": "Red Hat Insights",
+            "title": "Subscriptions",
+          },
+        ],
+        "title": "Business",
+      },
+    ],
+    "position": 1300,
+    "segmentId": "business",
+  },
 ]
 `;
 
